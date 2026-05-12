@@ -13,6 +13,7 @@ foreach ([
     'period',
     'forum',
     'topic',
+    'attachment',
     'document',
     'dashboard',
 ] as $routeFile) {
