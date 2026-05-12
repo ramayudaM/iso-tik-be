@@ -14,7 +14,9 @@ class TokenResponseFactory
         array|JsonResource $user,
         array $roles = [],
         ?string $accessExpiresAt = null,
-        ?string $refreshExpiresAt = null
+        ?string $refreshExpiresAt = null,
+        ?int $expiresIn = null,
+        string $message = 'Login successful'
     ): JsonResponse {
         return ApiResponse::token([
             'access_token' => $accessToken,
@@ -25,7 +27,10 @@ class TokenResponseFactory
             'token_type' => 'Bearer',
             'access_expires_at' => $accessExpiresAt,
             'refresh_expires_at' => $refreshExpiresAt,
-        ], $user, $roles);
+            'accessExpiresAt' => $accessExpiresAt,
+            'refreshExpiresAt' => $refreshExpiresAt,
+            'expires_in' => $expiresIn,
+        ], $user, $roles, $message);
     }
 
     public function otpRequired(array $payload): JsonResponse

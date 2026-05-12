@@ -23,10 +23,7 @@ class ApiTokenMiddleware
             ->with('user.roles')
             ->active()
             ->where('token_type', 'access')
-            ->where(function ($query) use ($plainToken) {
-                $query->where('token_hash', hash('sha256', $plainToken))
-                    ->orWhere('token_hash', $plainToken);
-            })
+            ->where('token_hash', hash('sha256', $plainToken))
             ->first();
 
         if (! $sessionToken || ! $sessionToken->user || $sessionToken->user->status !== 'active') {
