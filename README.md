@@ -400,7 +400,71 @@ Jika seeder gagal karena kolom password, pastikan user seed dan factory memakai:
 password_hash
 ```
 
-## 11. Stop dan Rebuild
+## 11. Storage Link untuk Upload File
+
+Laravel menyimpan file upload pada disk `public` di folder:
+
+```text
+storage/app/public
+```
+
+Agar file tersebut bisa diakses dari browser melalui URL `/storage/...`, buat symbolic link Laravel:
+
+```powershell
+podman exec iso-tik-be-app php artisan storage:link
+```
+
+Command ini membuat link:
+
+```text
+public/storage -> storage/app/public
+```
+
+Jalankan command ini setelah container app aktif, terutama sebelum menguji fitur upload:
+
+- foto profil
+- tanda tangan pengguna
+- attachment
+- dokumen
+
+Contoh alur lengkap setelah menjalankan container:
+
+```powershell
+podman compose -f docker-compose.yml up -d --no-build
+podman exec iso-tik-be-app php artisan storage:link
+podman exec iso-tik-be-app php artisan migrate:fresh --seed --force
+```
+
+Jika link sudah pernah dibuat dan muncul pesan bahwa link sudah ada, itu normal. Untuk membuat ulang link secara paksa:
+
+```powershell
+podman exec iso-tik-be-app php artisan storage:unlink
+podman exec iso-tik-be-app php artisan storage:link
+```
+
+Validasi dari container:
+
+```powershell
+podman exec iso-tik-be-app ls -la public/storage
+```
+
+Jika upload file berhasil, path seperti berikut akan tersedia pada disk public:
+
+```text
+storage/app/public/profiles/photos/{user_id}/...
+storage/app/public/profiles/signatures/{user_id}/...
+```
+
+Dan dapat diakses melalui:
+
+```text
+http://localhost:8080/storage/profiles/photos/{user_id}/...
+http://localhost:8080/storage/profiles/signatures/{user_id}/...
+```
+
+Catatan: jika memakai Windows host dan Podman volume mount, pastikan container `iso-tik-be-app` sedang berjalan saat menjalankan `storage:link`.
+
+## 12. Stop dan Rebuild
 
 Matikan container:
 
@@ -426,7 +490,7 @@ Jalankan ulang:
 podman compose -f docker-compose.yml up -d --no-build
 ```
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 Jika `podman compose` gagal karena machine belum aktif:
 
@@ -455,7 +519,16 @@ DB_USERNAME=iso_tik_be_user
 DB_PASSWORD=iso_tik_be_password
 ```
 
-## 13. File Penting
+Jika file upload tidak bisa diakses melalui `/storage/...`, jalankan ulang:
+
+```powershell
+podman exec iso-tik-be-app php artisan storage:link
+podman exec iso-tik-be-app php artisan config:clear
+```
+
+Lalu cek apakah file memang tersimpan di `storage/app/public`.
+
+## 14. File Penting
 
 | File | Fungsi |
 | --- | --- |
@@ -464,7 +537,7 @@ DB_PASSWORD=iso_tik_be_password
 | `.env.example` | Template konfigurasi environment |
 | `routes/api.php` | Route API, termasuk `/api/health` |
 
-## 14. Status Saat Ini
+## 15. Status Saat Ini
 
 Project siap dijalankan mandiri dengan:
 

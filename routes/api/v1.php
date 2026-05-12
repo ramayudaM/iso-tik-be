@@ -7,6 +7,7 @@ Route::get('/health', HealthController::class)->name('api.v1.health');
 
 foreach ([
     'auth',
+    'user',
     'profile',
     'admin',
     'period',
