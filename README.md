@@ -239,14 +239,165 @@ Jalankan composer dari container:
 podman exec iso-tik-be-app composer install
 ```
 
-## 10. Migration Nanti
+## 10. Migration dan Seeder
 
-Tahap ini hanya setup project. Migration final akan dijalankan pada tahap berikutnya.
+Project ini memakai PostgreSQL schema namespace, bukan prefix table. Migration domain final membuat schema berikut:
 
-Jika file migration SQL sudah dipindahkan ke project ini, jalankan sesuai keputusan tahap migration. Untuk saat ini gunakan command berikut hanya untuk cek koneksi:
+- `auth`
+- `collaboration`
+- `content`
+- `workflow`
+- `security`
+- `system`
+
+File penting:
+
+| File | Fungsi |
+| --- | --- |
+| `database/migrations/0001_01_01_000000_create_database_schema.php` | Laravel migration wrapper |
+| `database/migrations/001_create_database_schema.sql` | SQL PostgreSQL schema final |
+| `database/seeders/DatabaseSeeder.php` | Urutan seeder utama |
+
+### 10.1 Cek Status Migration
 
 ```powershell
 podman exec iso-tik-be-app php artisan migrate:status
+```
+
+Output berhasil menampilkan migration berikut sebagai `Ran`:
+
+```text
+0001_01_01_000000_create_database_schema
+```
+
+### 10.2 Jalankan Migration
+
+Untuk menjalankan migration tanpa menghapus data:
+
+```powershell
+podman exec iso-tik-be-app php artisan migrate --force
+```
+
+### 10.3 Jalankan Seeder
+
+Untuk menjalankan seeder tanpa reset database:
+
+```powershell
+podman exec iso-tik-be-app php artisan db:seed --force
+```
+
+Seeder bersifat idempotent, jadi aman dijalankan ulang. Seeder menggunakan `updateOrCreate` agar data master tidak duplikat.
+
+### 10.4 Reset Database dan Seed Ulang
+
+Untuk development, gunakan:
+
+```powershell
+podman exec iso-tik-be-app php artisan migrate:fresh --seed --force
+```
+
+Command ini akan:
+
+1. Menghapus schema domain lama.
+2. Membuat ulang schema PostgreSQL final.
+3. Menjalankan semua migration.
+4. Menjalankan semua seeder minimal.
+
+Catatan penting: karena project menggunakan PostgreSQL schema namespace, migration wrapper membersihkan schema domain pada environment `local` dan `testing` agar `migrate:fresh` benar-benar bersih.
+
+### 10.5 Seeder yang Dijalankan
+
+Urutan seeder:
+
+```text
+1. Database\Seeders\Auth\RoleSeeder
+2. Database\Seeders\Auth\AdminUserSeeder
+3. Database\Seeders\Auth\DevelopmentUserSeeder
+4. Database\Seeders\System\SystemSettingSeeder
+5. Database\Seeders\System\ClauseSeeder
+6. Database\Seeders\Content\TopicDocumentMasterSeeder
+7. Database\Seeders\Collaboration\DevelopmentForumSeeder
+8. Database\Seeders\Content\DevelopmentTopicSeeder
+```
+
+Data development yang dibuat:
+
+| Data | Jumlah |
+| --- | --- |
+| Users | 5 |
+| Roles | 3 |
+| System settings | 1 |
+| Clauses | 5 |
+| Topic document masters | 1 |
+| Forum periods | 1 |
+| Forums | 1 |
+| Topics | 1 |
+| Input items | 1 |
+
+### 10.6 Akun Development
+
+Password default semua user seed:
+
+```text
+password
+```
+
+| Nama | Email | Role Global | Tujuan |
+| --- | --- | --- | --- |
+| ISO TIK Admin | `admin@iso-tik.test` | `admin` | Login admin dan modul administrasi |
+| ISO TIK Product Owner | `product.owner@iso-tik.test` | `product_owner` | Validasi product owner/read-only |
+| ISO TIK Member | `member@iso-tik.test` | `member` | User umum |
+| Auditor Development | `auditor@iso-tik.test` | `member` | Participant forum role `auditor` |
+| Auditee Development | `auditee@iso-tik.test` | `member` | Participant forum role `auditee` |
+
+Password disimpan di database sebagai `password_hash`, bukan plain text.
+
+### 10.7 Validasi Hasil Seeder
+
+Hitung data utama:
+
+```powershell
+podman exec iso-tik-be-app php -r "require 'vendor/autoload.php'; `$app = require 'bootstrap/app.php'; `$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo 'users=' . App\Models\User::count() . PHP_EOL; echo 'roles=' . App\Models\Auth\Role::count() . PHP_EOL; echo 'settings=' . App\Models\System\Setting::count() . PHP_EOL; echo 'clauses=' . App\Models\System\Clause::count() . PHP_EOL; echo 'masters=' . App\Models\Content\TopicDocumentMaster::count() . PHP_EOL; echo 'periods=' . App\Models\Collaboration\ForumPeriod::count() . PHP_EOL; echo 'forums=' . App\Models\Collaboration\Forum::count() . PHP_EOL; echo 'topics=' . App\Models\Content\Topic::count() . PHP_EOL; echo 'input_items=' . App\Models\Content\InputItem::count() . PHP_EOL;"
+```
+
+Validasi relasi dasar:
+
+```powershell
+podman exec iso-tik-be-app php -r "require 'vendor/autoload.php'; `$app = require 'bootstrap/app.php'; `$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); `$user = App\Models\User::with('roles','profile','contact','employment')->where('email','admin@iso-tik.test')->firstOrFail(); echo 'user_relations=' . `$user->roles->pluck('name')->implode('|') . ',' . `$user->profile->full_name . PHP_EOL; `$forum = App\Models\Collaboration\Forum::with('period','participants.user')->firstOrFail(); echo 'forum_relations=' . `$forum->period->name . ',participants=' . `$forum->participants->count() . PHP_EOL; `$topic = App\Models\Content\Topic::with('forum','inputItems','versions','workflowStates')->firstOrFail(); echo 'topic_relations=' . `$topic->forum->name . ',items=' . `$topic->inputItems->count() . ',versions=' . `$topic->versions->count() . PHP_EOL;"
+```
+
+### 10.8 Validasi Test Setelah Seeder
+
+```powershell
+podman exec iso-tik-be-app php artisan test
+```
+
+### 10.9 Troubleshooting Migration dan Seeder
+
+Jika migration gagal karena schema/table sudah ada:
+
+```powershell
+podman exec iso-tik-be-app php artisan migrate:fresh --seed --force
+```
+
+Jika ingin membersihkan semua data container database:
+
+```powershell
+podman compose -f docker-compose.yml down -v
+podman compose -f docker-compose.yml up -d --no-build
+podman exec iso-tik-be-app php artisan migrate:fresh --seed --force
+```
+
+Jika seeder gagal karena constraint enum role forum, pastikan migration sudah memuat role participant:
+
+```text
+owner, admin, participant, viewer, auditor, auditee
+```
+
+Jika seeder gagal karena kolom password, pastikan user seed dan factory memakai:
+
+```text
+password_hash
 ```
 
 ## 11. Stop dan Rebuild
@@ -312,7 +463,6 @@ DB_PASSWORD=iso_tik_be_password
 | `docker-compose.yml` | Menjalankan app dan PostgreSQL dengan Podman Compose |
 | `.env.example` | Template konfigurasi environment |
 | `routes/api.php` | Route API, termasuk `/api/health` |
-| `docs/stage-5-5-laravel-setup.md` | Dokumentasi setup tahap 5.5 |
 
 ## 14. Status Saat Ini
 

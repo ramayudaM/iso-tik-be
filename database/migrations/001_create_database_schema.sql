@@ -296,7 +296,7 @@ CREATE TABLE collaboration.forum_participants (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz,
-    CONSTRAINT forum_participants_role_check CHECK (role IN ('owner', 'admin', 'participant', 'viewer'))
+    CONSTRAINT forum_participants_role_check CHECK (role IN ('owner', 'admin', 'participant', 'viewer', 'auditor', 'auditee'))
 );
 
 CREATE TABLE content.topics (
