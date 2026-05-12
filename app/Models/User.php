@@ -223,4 +223,43 @@ class User extends Authenticatable
     {
         return $query->where('status', 'locked');
     }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->hasAnyRole([$role]);
+    }
+
+    public function hasAnyRole(array $roles): bool
+    {
+        $normalizedRoles = collect($roles)
+            ->map(fn ($role) => strtolower((string) $role))
+            ->all();
+
+        if ($this->relationLoaded('roles')) {
+            return $this->roles
+                ->pluck('name')
+                ->map(fn ($role) => strtolower((string) $role))
+                ->intersect($normalizedRoles)
+                ->isNotEmpty();
+        }
+
+        return $this->roles()
+            ->whereIn('name', $normalizedRoles)
+            ->exists();
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
+    public function isProductOwner(): bool
+    {
+        return $this->hasRole('product_owner');
+    }
+
+    public function isMember(): bool
+    {
+        return $this->hasRole('member');
+    }
 }
