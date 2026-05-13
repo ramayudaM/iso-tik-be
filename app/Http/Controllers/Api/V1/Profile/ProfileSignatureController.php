@@ -27,11 +27,11 @@ class ProfileSignatureController extends BaseApiController
 
     public function download()
     {
-        return $this->signatures->download(request()->user());
+        return $this->signatures->download(request()->user(), request());
     }
 
     public function downloadUserSignature(string $userId)
     {
-        return $this->signatures->downloadForUser($userId);
+        return $this->signatures->downloadForUser($userId, request());
     }
 }

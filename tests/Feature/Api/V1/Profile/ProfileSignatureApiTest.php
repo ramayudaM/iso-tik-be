@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Profile;
 
 use App\Models\Content\UserSignature;
+use App\Models\Security\AuditLog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -49,8 +50,18 @@ class ProfileSignatureApiTest extends TestCase
         $this->get('/api/v1/profile/signature/download', $headers)
             ->assertOk();
 
+        $this->assertTrue(AuditLog::where('entity_type', 'signature')
+            ->where('action', 'signature_downloaded')
+            ->where('actor_user_id', $userId)
+            ->exists());
+
         $this->get("/api/v1/users/{$userId}/signature/download", $headers)
             ->assertOk();
+
+        $this->assertTrue(AuditLog::where('entity_type', 'user_signature')
+            ->where('action', 'user_signature_downloaded')
+            ->where('actor_user_id', $userId)
+            ->exists());
 
         $this->deleteJson('/api/v1/profile/signature', [], $headers)
             ->assertOk()

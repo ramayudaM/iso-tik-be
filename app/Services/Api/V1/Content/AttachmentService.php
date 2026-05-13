@@ -108,7 +108,15 @@ class AttachmentService
     public function download(string $attachmentId, Request $request): BinaryFileResponse|StreamedResponse|JsonResponse
     {
         $attachment = Attachment::findOrFail($attachmentId);
-        $this->audit->record($request->user(), 'attachment', $attachment->id, 'download_attachment', [], $request);
+        if ($this->files->exists($attachment->storage_url)) {
+            $this->audit->record($request->user(), 'attachment', $attachment->id, 'attachment_downloaded', [
+                'file_name' => $attachment->filename,
+                'mime_type' => $attachment->content_type,
+                'size_bytes' => $attachment->size_bytes,
+                'stored_path_hash' => $attachment->storage_url ? hash('sha256', $attachment->storage_url) : null,
+                'download_result' => 'success',
+            ], $request);
+        }
 
         return $this->files->download($attachment->storage_url, $attachment->filename, $attachment->content_type);
     }

@@ -5,6 +5,7 @@ namespace App\Services\Api\V1\Profile;
 use App\Http\Resources\Api\V1\Profile\SignatureResource;
 use App\Models\Content\UserSignature;
 use App\Models\User;
+use App\Services\Api\V1\Security\AuditLogService;
 use App\Support\Api\ApiResponse;
 use App\Support\Api\FileResponse;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileSignatureService
 {
+    public function __construct(private readonly AuditLogService $audit) {}
+
     public function show(User $user): JsonResponse
     {
         $signature = $this->activeSignature($user->id);
@@ -74,7 +77,7 @@ class ProfileSignatureService
         return ApiResponse::success([], 'Signature deleted successfully');
     }
 
-    public function download(User $user): BinaryFileResponse|StreamedResponse|JsonResponse
+    public function download(User $user, ?Request $request = null): BinaryFileResponse|StreamedResponse|JsonResponse
     {
         $signature = $this->activeSignature($user->id);
 
@@ -82,16 +85,20 @@ class ProfileSignatureService
             return ApiResponse::notFound('Signature not found');
         }
 
+        $this->recordDownloadAudit($request?->user() ?: $user, $signature, 'signature_downloaded', 'signature', $request);
+
         return FileResponse::download($signature, $signature->original_filename, $signature->mime_type);
     }
 
-    public function downloadForUser(string $userId): BinaryFileResponse|StreamedResponse|JsonResponse
+    public function downloadForUser(string $userId, ?Request $request = null): BinaryFileResponse|StreamedResponse|JsonResponse
     {
         $signature = $this->activeSignature($userId);
 
         if (! $signature) {
             return ApiResponse::notFound('Signature not found');
         }
+
+        $this->recordDownloadAudit($request?->user(), $signature, 'user_signature_downloaded', 'user_signature', $request);
 
         return FileResponse::download($signature, $signature->original_filename, $signature->mime_type);
     }
@@ -117,5 +124,20 @@ class ProfileSignatureService
                 ...$payload,
             ]
         );
+    }
+
+    private function recordDownloadAudit(?User $actor, UserSignature $signature, string $action, string $entityType, ?Request $request): void
+    {
+        if (! $signature->stored_path || str_starts_with($signature->stored_path, 'seed://') || ! Storage::disk('public')->exists($signature->stored_path)) {
+            return;
+        }
+
+        $this->audit->record($actor, $entityType, $signature->id, $action, [
+            'file_name' => $signature->original_filename,
+            'mime_type' => $signature->mime_type,
+            'size_bytes' => $signature->size_bytes,
+            'stored_path_hash' => hash('sha256', $signature->stored_path),
+            'download_result' => 'success',
+        ], $request);
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Content;
 
 use App\Models\Content\Attachment;
+use App\Models\Security\AuditLog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -39,6 +40,41 @@ class AttachmentApiTest extends ContentTestCase
         $this->get('/api/v1/attachments/'.$uploaded['id'].'/download', $this->auth($token))
             ->assertOk()
             ->assertHeader('content-disposition');
+
+        $this->assertTrue(AuditLog::where('entity_type', 'attachment')
+            ->where('entity_id', $uploaded['id'])
+            ->where('action', 'attachment_downloaded')
+            ->exists());
+    }
+
+    public function test_forum_attachment_mime_rules_reject_images_archives_and_scripts(): void
+    {
+        Storage::fake('public');
+        $token = $this->tokenFor('attachment.mime@iso-tik.test', 'attachment_mime', 'admin');
+        $forum = $this->forum($token);
+
+        $this->post('/api/v1/forums/'.$forum['id'].'/attachments', [
+            'file' => UploadedFile::fake()->create('evidence.pdf', 16, 'application/pdf'),
+        ], $this->auth($token))->assertOk();
+
+        $this->post('/api/v1/forums/'.$forum['id'].'/attachments', [
+            'file' => UploadedFile::fake()->create('sheet.csv', 16, 'text/csv'),
+        ], $this->auth($token))->assertOk();
+
+        foreach ([
+            UploadedFile::fake()->create('image.png', 16, 'image/png'),
+            UploadedFile::fake()->create('archive.zip', 16, 'application/zip'),
+            UploadedFile::fake()->create('script.php', 1, 'text/plain'),
+            UploadedFile::fake()->create('page.html', 1, 'text/html'),
+        ] as $file) {
+            $this->post('/api/v1/forums/'.$forum['id'].'/attachments', ['file' => $file], $this->auth($token))
+                ->assertUnprocessable()
+                ->assertJsonPath('success', false);
+        }
+
+        $this->post('/api/v1/forums/'.$forum['id'].'/attachments', [], $this->auth($token))
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false);
     }
 
     public function test_attachment_download_returns_safe_404_for_seed_or_missing_file(): void

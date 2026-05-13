@@ -10,9 +10,9 @@ class UploadSignatureRequest extends BaseApiRequest
     public function rules(): array
     {
         return [
-            'file' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:5120'],
-            'signature' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:5120'],
-            'image' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:5120'],
+            'file' => ['nullable', 'file', 'mimes:jpeg,jpg,png', 'max:2048'],
+            'signature' => ['nullable', 'file', 'mimes:jpeg,jpg,png', 'max:2048'],
+            'image' => ['nullable', 'file', 'mimes:jpeg,jpg,png', 'max:2048'],
             'notes' => ['nullable', 'string'],
         ];
     }

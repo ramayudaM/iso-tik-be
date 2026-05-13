@@ -9,7 +9,7 @@ class ForumAttachmentStoreRequest extends BaseApiRequest
 {
     public function rules(): array
     {
-        $fileRule = ['nullable', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png,webp,zip'];
+        $fileRule = ['nullable', 'file', 'max:20480', 'mimes:pdf,doc,docx,odt,rtf,txt,xls,xlsx,csv'];
 
         return [
             'file' => $fileRule,
