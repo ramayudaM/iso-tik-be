@@ -55,7 +55,7 @@ class ForumPeriodService
 
         $period = ForumPeriod::create([
             ...Arr::only($payload, ['name', 'period_type', 'start_date', 'end_date']),
-            'period_type' => $payload['period_type'] ?? 'annual',
+            'period_type' => $this->periodType($payload['period_type'] ?? null),
             'join_code' => $payload['join_code'] ?? $this->code('PER'),
             'is_join_code_active' => $payload['is_join_code_active'] ?? true,
             'created_by_user_id' => $request->user()?->id,
@@ -79,6 +79,10 @@ class ForumPeriodService
         }
 
         $period = ForumPeriod::withTrashed()->findOrFail($periodId);
+        if (array_key_exists('period_type', $payload)) {
+            $payload['period_type'] = $this->periodType($payload['period_type']);
+        }
+
         $period->fill(Arr::only($payload, ['name', 'period_type', 'start_date', 'end_date', 'join_code', 'is_join_code_active']))->save();
         $this->audit->record($request->user(), 'forum_period', $period->id, 'update_period', [], $request);
 
@@ -139,6 +143,15 @@ class ForumPeriodService
     private function code(string $prefix): string
     {
         return $prefix.'-'.Str::upper(Str::random(8));
+    }
+
+    private function periodType(?string $value): string
+    {
+        return match (strtolower((string) ($value ?: 'annual'))) {
+            'semester', 'annual', 'custom' => strtolower((string) ($value ?: 'annual')),
+            'audit', 'audit_period', 'period_audit' => 'custom',
+            default => 'custom',
+        };
     }
 
     private function pagination($paginator): array

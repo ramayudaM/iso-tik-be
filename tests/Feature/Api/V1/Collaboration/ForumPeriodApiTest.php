@@ -84,6 +84,15 @@ class ForumPeriodApiTest extends CollaborationTestCase
             ->assertOk()
             ->json('period');
 
+        $this->postJson('/api/v1/period', [
+            'name' => 'Legacy Audit Period '.uniqid(),
+            'period_type' => 'audit',
+            'join_code' => 'AUD'.strtoupper(substr(uniqid(), -6)),
+            'is_join_code_active' => true,
+        ], $this->auth($adminToken))
+            ->assertOk()
+            ->assertJsonPath('period.period_type', 'custom');
+
         $this->putJson('/api/v1/period/'.$period['id'], ['name' => 'Member Update Blocked'], $this->auth($memberToken))
             ->assertForbidden()
             ->assertJsonPath('message', 'Only admin can manage periods');
