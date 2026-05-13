@@ -20,6 +20,7 @@ class DevelopmentUserSeeder extends Seeder
     {
         $memberRole = Role::where('name', 'member')->firstOrFail();
         $admin = User::where('email', 'admin@iso-tik.test')->first();
+        $password = $this->demoPassword();
 
         $users = [
             [
@@ -51,7 +52,7 @@ class DevelopmentUserSeeder extends Seeder
                 [
                     'name' => $data['name'],
                     'username' => $data['username'],
-                    'password_hash' => Hash::make(self::DEFAULT_PASSWORD),
+                    'password_hash' => Hash::make($password),
                     'status' => 'active',
                     'failed_login_attempts' => 0,
                     'deleted_at' => null,
@@ -104,5 +105,21 @@ class DevelopmentUserSeeder extends Seeder
                 ],
             );
         }
+    }
+
+    private function demoPassword(): string
+    {
+        if (config('app.env') === 'production') {
+            return (string) $this->envValue('DEMO_USER_PASSWORD', self::DEFAULT_PASSWORD);
+        }
+
+        return self::DEFAULT_PASSWORD;
+    }
+
+    private function envValue(string $key, mixed $default = null): mixed
+    {
+        $value = getenv($key);
+
+        return $value === false ? env($key, $default) : $value;
     }
 }

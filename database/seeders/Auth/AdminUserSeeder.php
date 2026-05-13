@@ -18,6 +18,8 @@ class AdminUserSeeder extends Seeder
 
     public function run(): void
     {
+        $password = $this->demoPassword();
+
         $admin = $this->seedUser([
             'name' => 'ISO TIK Admin',
             'email' => 'admin@iso-tik.test',
@@ -25,6 +27,7 @@ class AdminUserSeeder extends Seeder
             'role' => 'admin',
             'employee_id' => 'ADM-001',
             'position' => 'Administrator Sistem',
+            'password' => $password,
         ]);
 
         $this->seedUser([
@@ -35,6 +38,7 @@ class AdminUserSeeder extends Seeder
             'employee_id' => 'PO-001',
             'position' => 'Product Owner',
             'assigned_by' => $admin->id,
+            'password' => $password,
         ]);
     }
 
@@ -45,7 +49,7 @@ class AdminUserSeeder extends Seeder
             [
                 'name' => $data['name'],
                 'username' => $data['username'],
-                'password_hash' => Hash::make(self::DEFAULT_PASSWORD),
+                'password_hash' => Hash::make($data['password']),
                 'status' => 'active',
                 'failed_login_attempts' => 0,
                 'deleted_at' => null,
@@ -101,5 +105,21 @@ class AdminUserSeeder extends Seeder
         );
 
         return $user;
+    }
+
+    private function demoPassword(): string
+    {
+        if (config('app.env') === 'production') {
+            return (string) $this->envValue('DEMO_USER_PASSWORD', self::DEFAULT_PASSWORD);
+        }
+
+        return self::DEFAULT_PASSWORD;
+    }
+
+    private function envValue(string $key, mixed $default = null): mixed
+    {
+        $value = getenv($key);
+
+        return $value === false ? env($key, $default) : $value;
     }
 }
