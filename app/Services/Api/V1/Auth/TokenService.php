@@ -37,7 +37,7 @@ class TokenService
     {
         $session = $this->findByPlainToken($refreshToken, 'refresh');
 
-        if (! $session || ! $session->user || $session->user->status !== 'active') {
+        if (! $session || ! $this->canUseTokens($session->user)) {
             return null;
         }
 
@@ -65,7 +65,7 @@ class TokenService
 
         $session = $this->findByPlainToken($plainToken, 'access');
 
-        if (! $session || ! $session->user || $session->user->status !== 'active') {
+        if (! $session || ! $this->canUseTokens($session->user)) {
             return null;
         }
 
@@ -101,6 +101,11 @@ class TokenService
     private function generatePlainToken(): string
     {
         return Str::random(80);
+    }
+
+    private function canUseTokens(?User $user): bool
+    {
+        return $user !== null && $user->status === 'active' && $user->account_locked_at === null;
     }
 
     private function storeToken(User $user, string $plainToken, string $type, $expiresAt, Request $request): SessionToken

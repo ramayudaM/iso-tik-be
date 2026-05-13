@@ -49,6 +49,10 @@ class ForumPeriodService
 
     public function store(array $payload, Request $request): JsonResponse
     {
+        if (! $request->user()?->hasRole('admin')) {
+            return ApiResponse::forbidden('Only admin can manage periods');
+        }
+
         $period = ForumPeriod::create([
             ...Arr::only($payload, ['name', 'period_type', 'start_date', 'end_date']),
             'period_type' => $payload['period_type'] ?? 'annual',
@@ -70,6 +74,10 @@ class ForumPeriodService
 
     public function update(string $periodId, array $payload, Request $request): JsonResponse
     {
+        if (! $request->user()?->hasRole('admin')) {
+            return ApiResponse::forbidden('Only admin can manage periods');
+        }
+
         $period = ForumPeriod::withTrashed()->findOrFail($periodId);
         $period->fill(Arr::only($payload, ['name', 'period_type', 'start_date', 'end_date', 'join_code', 'is_join_code_active']))->save();
         $this->audit->record($request->user(), 'forum_period', $period->id, 'update_period', [], $request);

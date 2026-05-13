@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Auth;
 
 use App\Models\Auth\Role;
+use App\Models\Auth\LoginHistory;
 use App\Models\Auth\UserRole;
 use App\Models\System\Setting;
 use App\Models\User;
@@ -68,7 +69,82 @@ class AuthApiTest extends TestCase
             'login' => 'auth.inactive@iso-tik.test',
             'password' => 'password',
         ])->assertForbidden()
-            ->assertJsonPath('success', false);
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Account is inactive');
+    }
+
+    public function test_suspended_user_cannot_login(): void
+    {
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'auth.suspended@iso-tik.test',
+            'password' => 'password',
+        ])->assertForbidden()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Account is suspended');
+    }
+
+    public function test_account_locked_user_cannot_login(): void
+    {
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'auth.locked@iso-tik.test',
+            'password' => 'password',
+        ])->assertForbidden()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Account is locked');
+    }
+
+    public function test_wrong_password_increments_failed_attempts_and_locks_after_five_attempts(): void
+    {
+        $user = User::where('email', 'auth.locktarget@iso-tik.test')->firstOrFail();
+        $user->forceFill(['failed_login_attempts' => 0, 'account_locked_at' => null, 'lock_reason' => null])->save();
+
+        for ($attempt = 1; $attempt <= 4; $attempt++) {
+            $this->postJson('/api/v1/auth/login', [
+                'login' => 'auth.locktarget@iso-tik.test',
+                'password' => 'wrong-password',
+            ])->assertUnauthorized()
+                ->assertJsonPath('message', 'Invalid credentials');
+        }
+
+        $this->assertSame(4, $user->fresh()->failed_login_attempts);
+
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'auth.locktarget@iso-tik.test',
+            'password' => 'wrong-password',
+        ])->assertForbidden()
+            ->assertJsonPath('message', 'Account is locked due to too many failed login attempts');
+
+        $this->assertNotNull($user->fresh()->account_locked_at);
+
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'auth.locktarget@iso-tik.test',
+            'password' => 'password',
+        ])->assertForbidden()
+            ->assertJsonPath('message', 'Account is locked');
+
+        $this->assertTrue(LoginHistory::where('user_id', $user->id)
+            ->where('status', 'failed')
+            ->where('failure_reason', 'account_locked_too_many_failed_attempts')
+            ->exists());
+    }
+
+    public function test_successful_login_resets_failed_attempts(): void
+    {
+        $user = User::where('email', 'auth.reset@iso-tik.test')->firstOrFail();
+        $user->forceFill(['failed_login_attempts' => 3, 'account_locked_at' => null, 'lock_reason' => null])->save();
+
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'auth.reset@iso-tik.test',
+            'password' => 'password',
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $user->refresh();
+        $this->assertSame(0, $user->failed_login_attempts);
+        $this->assertNull($user->account_locked_at);
+        $this->assertNotNull($user->last_login_at);
+
+        $this->assertTrue(LoginHistory::where('user_id', $user->id)->where('status', 'success')->exists());
     }
 
     public function test_auth_me_requires_valid_access_token(): void
@@ -187,6 +263,8 @@ class AuthApiTest extends TestCase
                 'password_hash' => Hash::make('password'),
                 'status' => 'active',
                 'failed_login_attempts' => 0,
+                'account_locked_at' => null,
+                'lock_reason' => null,
                 'deleted_at' => null,
             ]
         );
@@ -199,6 +277,60 @@ class AuthApiTest extends TestCase
                 'password_hash' => Hash::make('password'),
                 'status' => 'inactive',
                 'failed_login_attempts' => 0,
+                'deleted_at' => null,
+            ]
+        );
+
+        User::updateOrCreate(
+            ['email' => 'auth.suspended@iso-tik.test'],
+            [
+                'name' => 'Suspended User',
+                'username' => 'auth_suspended',
+                'password_hash' => Hash::make('password'),
+                'status' => 'suspended',
+                'failed_login_attempts' => 0,
+                'account_locked_at' => null,
+                'deleted_at' => null,
+            ]
+        );
+
+        User::updateOrCreate(
+            ['email' => 'auth.locked@iso-tik.test'],
+            [
+                'name' => 'Locked User',
+                'username' => 'auth_locked',
+                'password_hash' => Hash::make('password'),
+                'status' => 'active',
+                'failed_login_attempts' => 0,
+                'account_locked_at' => now(),
+                'deleted_at' => null,
+            ]
+        );
+
+        User::updateOrCreate(
+            ['email' => 'auth.locktarget@iso-tik.test'],
+            [
+                'name' => 'Lock Target User',
+                'username' => 'auth_locktarget',
+                'password_hash' => Hash::make('password'),
+                'status' => 'active',
+                'failed_login_attempts' => 0,
+                'account_locked_at' => null,
+                'lock_reason' => null,
+                'deleted_at' => null,
+            ]
+        );
+
+        User::updateOrCreate(
+            ['email' => 'auth.reset@iso-tik.test'],
+            [
+                'name' => 'Reset Attempts User',
+                'username' => 'auth_reset',
+                'password_hash' => Hash::make('password'),
+                'status' => 'active',
+                'failed_login_attempts' => 3,
+                'account_locked_at' => null,
+                'lock_reason' => null,
                 'deleted_at' => null,
             ]
         );

@@ -6,10 +6,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('api.token')->group(function (): void {
     Route::get('/period', [ForumPeriodController::class, 'index']);
-    Route::post('/period', [ForumPeriodController::class, 'store'])->middleware('role:admin');
+    Route::post('/period', [ForumPeriodController::class, 'store']);
     Route::post('/period/join', [ForumPeriodController::class, 'join']);
     Route::get('/period/{periodId}', [ForumPeriodController::class, 'show']);
-    Route::put('/period/{periodId}', [ForumPeriodController::class, 'update'])->middleware('role:admin');
+    Route::put('/period/{periodId}', [ForumPeriodController::class, 'update']);
 
     Route::get('/period/{periodId}/join-requests', [ForumPeriodController::class, 'joinRequests'])->middleware('role:admin,product_owner');
     Route::post('/period/{periodId}/join-requests/{joinRequestId}/approve', [ForumPeriodController::class, 'approveJoinRequest'])->middleware('role:admin');

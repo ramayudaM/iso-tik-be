@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthService
 {
+    private const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+
     public function __construct(
         private readonly TokenService $tokens,
         private readonly OtpService $otps,
@@ -23,19 +25,57 @@ class AuthService
     {
         $user = $this->findUser($identifier);
 
-        if (! $user || ! Hash::check($password, $user->password_hash)) {
-            if ($user) {
-                $user->increment('failed_login_attempts');
-                $this->recordLoginHistory($user, $request, 'failed', 'password', 'Invalid credentials');
-            }
-
+        if (! $user) {
             return ApiResponse::error('Invalid credentials', 401);
         }
 
+        if ($user->account_locked_at !== null || $user->status === 'locked') {
+            $this->recordLoginHistory($user, $request, 'failed', 'password', 'account_locked');
+
+            return ApiResponse::error('Account is locked', 403);
+        }
+
+        if ($user->status === 'suspended') {
+            $this->recordLoginHistory($user, $request, 'failed', 'password', 'account_suspended');
+
+            return ApiResponse::error('Account is suspended', 403);
+        }
+
+        if ($user->status === 'inactive') {
+            $this->recordLoginHistory($user, $request, 'failed', 'password', 'account_inactive');
+
+            return ApiResponse::error('Account is inactive', 403);
+        }
+
         if ($user->status !== 'active') {
-            $this->recordLoginHistory($user, $request, 'failed', 'password', 'Account is '.$user->status);
+            $this->recordLoginHistory($user, $request, 'failed', 'password', 'account_not_active');
 
             return ApiResponse::error('Account is '.$user->status, 403);
+        }
+
+        if (! Hash::check($password, $user->password_hash)) {
+            $attempts = ((int) $user->failed_login_attempts) + 1;
+
+            $updates = ['failed_login_attempts' => $attempts];
+            if ($attempts >= self::MAX_FAILED_LOGIN_ATTEMPTS) {
+                $updates['account_locked_at'] = now();
+                $updates['lock_reason'] = 'too_many_failed_login_attempts';
+            }
+
+            $user->forceFill($updates)->save();
+            $this->recordLoginHistory(
+                $user,
+                $request,
+                'failed',
+                'password',
+                $attempts >= self::MAX_FAILED_LOGIN_ATTEMPTS ? 'account_locked_too_many_failed_attempts' : 'Invalid credentials'
+            );
+
+            if ($attempts >= self::MAX_FAILED_LOGIN_ATTEMPTS) {
+                return ApiResponse::error('Account is locked due to too many failed login attempts', 403);
+            }
+
+            return ApiResponse::error('Invalid credentials', 401);
         }
 
         if ($this->otps->isLoginOtpEnabled()) {
@@ -61,6 +101,8 @@ class AuthService
             $user->forceFill([
                 'last_login_at' => now(),
                 'failed_login_attempts' => 0,
+                'account_locked_at' => null,
+                'lock_reason' => null,
             ])->save();
 
             $this->recordLoginHistory($user, $request, 'success', $this->otps->isLoginOtpEnabled() ? 'otp' : 'password');

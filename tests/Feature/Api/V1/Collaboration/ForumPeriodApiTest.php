@@ -56,4 +56,77 @@ class ForumPeriodApiTest extends CollaborationTestCase
             ->assertJsonFragment(['id' => $forum['id']])
             ->assertJsonStructure(['data' => ['forums', 'rooms', 'items'], 'forums', 'rooms', 'items']);
     }
+
+    public function test_period_create_and_update_are_admin_only(): void
+    {
+        $adminToken = $this->tokenFor('period.admin@iso-tik.test', 'period_admin', 'admin');
+        $memberToken = $this->tokenFor('period.member@iso-tik.test', 'period_member', 'member');
+        $ownerToken = $this->tokenFor('period.owner@iso-tik.test', 'period_owner', 'product_owner');
+
+        $payload = [
+            'name' => 'Admin Only Period '.uniqid(),
+            'period_type' => 'annual',
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'join_code' => 'ADM'.strtoupper(substr(uniqid(), -6)),
+            'is_join_code_active' => true,
+        ];
+
+        $this->postJson('/api/v1/period', $payload, $this->auth($memberToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Only admin can manage periods');
+
+        $this->postJson('/api/v1/period', $payload, $this->auth($ownerToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Product owner has read-only access');
+
+        $period = $this->postJson('/api/v1/period', $payload, $this->auth($adminToken))
+            ->assertOk()
+            ->json('period');
+
+        $this->putJson('/api/v1/period/'.$period['id'], ['name' => 'Member Update Blocked'], $this->auth($memberToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Only admin can manage periods');
+
+        $this->putJson('/api/v1/period/'.$period['id'], ['name' => 'Owner Update Blocked'], $this->auth($ownerToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Product owner has read-only access');
+
+        $this->putJson('/api/v1/period/'.$period['id'], ['name' => 'Admin Update Allowed'], $this->auth($adminToken))
+            ->assertOk()
+            ->assertJsonPath('period.name', 'Admin Update Allowed');
+    }
+
+    public function test_product_owner_is_read_only_but_can_use_get_and_self_service_profile(): void
+    {
+        $adminToken = $this->tokenFor('po.admin@iso-tik.test', 'po_admin', 'admin');
+        $ownerToken = $this->tokenFor('po.owner@iso-tik.test', 'po_owner', 'product_owner');
+
+        $period = $this->postJson('/api/v1/period', [
+            'name' => 'PO Read Period '.uniqid(),
+            'period_type' => 'annual',
+            'join_code' => 'PO'.strtoupper(substr(uniqid(), -6)),
+            'is_join_code_active' => true,
+        ], $this->auth($adminToken))->assertOk()->json('period');
+
+        $this->getJson('/api/v1/admin/users?per_page=5', $this->auth($ownerToken))
+            ->assertOk();
+
+        $this->getJson('/api/v1/period?per_page=5', $this->auth($ownerToken))
+            ->assertOk();
+
+        $this->postJson('/api/v1/period/'.$period['id'].'/forums', [
+            'name' => 'PO Blocked Forum '.uniqid(),
+        ], $this->auth($ownerToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Product owner has read-only access');
+
+        $this->postJson('/api/v1/forums/'.$period['id'].'/lock', [], $this->auth($ownerToken))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Product owner has read-only access');
+
+        $this->putJson('/api/v1/profile', ['name' => 'Product Owner Updated'], $this->auth($ownerToken))
+            ->assertOk()
+            ->assertJsonPath('user.name', 'Product Owner Updated');
+    }
 }
