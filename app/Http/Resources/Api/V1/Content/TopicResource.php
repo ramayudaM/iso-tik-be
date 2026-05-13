@@ -16,6 +16,8 @@ class TopicResource extends JsonResource
             ? $this->forum->participants->first(fn ($item) => $item->user_id === $request->user()->id && $item->removed_at === null)
             : null;
         $master = $this->whenLoaded('documentMaster', fn () => $this->documentMaster);
+        $status = $this->frontendStatus((string) $this->status);
+        $statusAlias = $this->statusAlias((string) $this->status);
 
         return [
             'id' => $this->id,
@@ -27,13 +29,17 @@ class TopicResource extends JsonResource
             'title' => $this->title,
             'name' => $this->title,
             'description' => $this->description,
-            'status' => $this->status,
-            'workflow_status' => $this->status,
+            'status' => $status,
+            'workflow_status' => $status,
+            'legacy_status' => $this->status,
+            'status_alias' => $statusAlias,
             'finding_type' => $this->status === 'draft' ? 'finding' : null,
             'version_major' => $this->version_major,
             'version_minor' => $this->version_minor,
             'deadline_at' => optional($this->deadline_at)->toISOString(),
             'is_frozen' => (bool) $this->is_frozen,
+            'freeze_status' => $this->is_frozen ? 'frozen' : null,
+            'frozen_reason' => null,
             'frozen_until' => optional($this->frozen_until)->toISOString(),
             'created_by_user_id' => $this->created_by_user_id,
             'created_by' => $this->whenLoaded('creator', fn () => new UserResource($this->creator)),
@@ -42,7 +48,7 @@ class TopicResource extends JsonResource
             'document_master' => $master,
             'input_items_count' => $this->input_items_count ?? null,
             'versions_count' => $this->versions_count ?? null,
-            'workflow' => $this->workflowStates->first() ? (new WorkflowStateResource($this->workflowStates->first()))->resolve() : ['status' => $this->status, 'workflow_status' => $this->status],
+            'workflow' => $this->workflowStates->first() ? (new WorkflowStateResource($this->workflowStates->first()))->resolve() : ['status' => $status, 'workflow_status' => $status, 'legacy_status' => $this->status, 'status_alias' => $statusAlias],
             'workflow_state' => $this->workflowStates->first() ? (new WorkflowStateResource($this->workflowStates->first()))->resolve() : null,
             'current_user_participant' => $participant ? (new ForumParticipantResource($participant))->resolve() : null,
             'current_user_role' => $participant?->role,
@@ -59,5 +65,19 @@ class TopicResource extends JsonResource
             'updated_at' => optional($this->updated_at)->toISOString(),
             'deleted_at' => optional($this->deleted_at)->toISOString(),
         ];
+    }
+
+    private function frontendStatus(string $status): string
+    {
+        return $status === 'published' ? 'in_review' : $status;
+    }
+
+    private function statusAlias(string $status): ?string
+    {
+        return match ($status) {
+            'in_review' => 'published',
+            'published' => 'published',
+            default => null,
+        };
     }
 }

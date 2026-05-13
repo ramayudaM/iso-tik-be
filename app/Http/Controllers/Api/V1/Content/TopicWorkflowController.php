@@ -10,7 +10,7 @@ use App\Services\Api\V1\Content\TopicWorkflowService;
 class TopicWorkflowController extends BaseApiController
 {
     public function __construct(private readonly TopicWorkflowService $workflow) {}
-    public function publish(string $topicId, TopicWorkflowActionRequest $request) { return $this->workflow->transition($topicId, 'published', $request); }
+    public function publish(string $topicId, TopicWorkflowActionRequest $request) { return $this->workflow->transition($topicId, 'in_review', $request); }
     public function approve(string $topicId, TopicWorkflowActionRequest $request) { return $this->workflow->transition($topicId, 'approved', $request); }
     public function requestChanges(string $topicId, TopicWorkflowActionRequest $request) { return $this->workflow->transition($topicId, 'changes_requested', $request); }
     public function close(string $topicId, TopicWorkflowActionRequest $request) { return $this->workflow->transition($topicId, 'closed', $request); }

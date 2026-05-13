@@ -38,8 +38,9 @@ class DashboardStatisticsApiTest extends TestCase
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['statistics', 'stats', 'summary', 'cards', 'charts', 'recent_activities', 'recentActivities'],
+                'data' => ['statistics', 'my_statistics', 'stats', 'summary', 'cards', 'charts', 'recent_activities', 'recentActivities', 'scope', 'role'],
                 'statistics',
+                'my_statistics',
                 'stats',
                 'summary',
                 'cards',
@@ -68,9 +69,22 @@ class DashboardStatisticsApiTest extends TestCase
     {
         $token = $this->tokenFor('dashboard.member@iso-tik.test', 'dashboard_member', 'member');
 
-        $this->getJson('/api/v1/dashboard/statistics', $this->auth($token))
+        $response = $this->getJson('/api/v1/dashboard/statistics', $this->auth($token))
             ->assertOk()
-            ->assertJsonStructure(['data' => ['statistics', 'summary', 'cards', 'charts'], 'statistics', 'summary']);
+            ->assertJsonStructure(['data' => ['statistics', 'stats', 'summary', 'cards', 'charts', 'recent_activities', 'recentActivities', 'my_statistics'], 'statistics', 'stats', 'summary', 'cards', 'charts', 'recent_activities', 'recentActivities', 'my_statistics']);
+
+        $this->assertIsInt($response->json('data.statistics.topics.published'));
+        $this->assertIsInt($response->json('data.statistics.topics.in_review'));
+    }
+
+    public function test_product_owner_can_read_dashboard_statistics(): void
+    {
+        $token = $this->tokenFor('dashboard.owner@iso-tik.test', 'dashboard_owner', 'product_owner');
+
+        $this->getJson('/api/v1/dashboard/statistics?mine=true', $this->auth($token))
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['statistics', 'stats', 'summary', 'cards', 'charts', 'recent_activities', 'recentActivities'], 'statistics', 'stats', 'summary'])
+            ->assertJsonPath('success', true);
     }
 
     public function test_dashboard_statistics_requires_token(): void

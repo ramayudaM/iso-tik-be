@@ -65,12 +65,15 @@ class DashboardStatisticsService
 
         $payload = [
             'statistics' => $statistics,
+            'my_statistics' => $this->myStatistics($user),
             'stats' => $statistics,
             'summary' => $summary,
             'cards' => $cards,
             'charts' => $charts,
             'recent_activities' => $recent,
             'recentActivities' => $recent,
+            'scope' => $global ? 'global' : 'mine',
+            'role' => $this->role($user),
         ];
 
         return ApiResponse::success($payload, 'Dashboard statistics retrieved successfully', 200, array_merge($payload, $this->flatAliases($summary)));
@@ -137,12 +140,15 @@ class DashboardStatisticsService
     private function topicStatistics(array $filters, ?User $user, bool $global): array
     {
         $query = $this->topicQuery($filters, $user, $global);
-        $statuses = ['draft', 'published', 'approved', 'changes_requested', 'closed'];
+        $statuses = ['draft', 'approved', 'changes_requested', 'closed'];
 
         $data = ['total' => (clone $query)->count()];
         foreach ($statuses as $status) {
             $data[$status] = (clone $query)->where('status', $status)->count();
         }
+        $reviewCount = (clone $query)->whereIn('status', ['in_review', 'published'])->count();
+        $data['in_review'] = $reviewCount;
+        $data['published'] = $reviewCount;
         $data['frozen'] = (clone $query)->where('is_frozen', true)->count();
 
         return $data;
@@ -184,7 +190,7 @@ class DashboardStatisticsService
         return Topic::query()
             ->when($filters['forum_id'], fn ($q, $id) => $q->where('forum_id', $id))
             ->when($filters['period_id'], fn ($q, $id) => $q->whereHas('forum', fn ($f) => $f->where('forum_period_id', $id)))
-            ->when($filters['status'], fn ($q, $status) => $q->where('status', $this->status($status)))
+            ->when($filters['status'], fn ($q, $status) => $q->whereIn('status', $this->statusVariants($status)))
             ->when($filters['mine'] && $user, fn ($q) => $q->where('created_by_user_id', $user->id))
             ->when(! $global && $user, fn ($q) => $q->whereHas('forum.participants', fn ($p) => $p->where('user_id', $user->id)->whereNull('removed_at')))
             ->when($filters['date_from'], fn ($q, $date) => $q->whereDate('created_at', '>=', $date))
@@ -300,7 +306,7 @@ class DashboardStatisticsService
     private function charts(array $statistics): array
     {
         return [
-            'topic_status' => collect(['draft', 'published', 'approved', 'changes_requested', 'closed', 'frozen'])->map(fn ($status) => ['key' => $status, 'label' => str_replace('_', ' ', $status), 'value' => $statistics['topics'][$status] ?? 0])->all(),
+            'topic_status' => collect(['draft', 'in_review', 'published', 'approved', 'changes_requested', 'closed', 'frozen'])->map(fn ($status) => ['key' => $status, 'label' => str_replace('_', ' ', $status), 'value' => $statistics['topics'][$status] ?? 0])->all(),
             'forum_status' => collect(['active', 'locked', 'archived'])->map(fn ($status) => ['key' => $status, 'label' => $status, 'value' => $statistics['forums'][$status] ?? 0])->all(),
             'user_roles' => collect($statistics['users']['by_role'])->map(fn ($value, $key) => ['key' => $key, 'label' => $key, 'value' => $value])->values()->all(),
             'recent_topics' => Topic::latest()->limit(10)->get(['id', 'title', 'status', 'created_at'])->map(fn (Topic $topic) => ['id' => $topic->id, 'title' => $topic->title, 'status' => $topic->status, 'created_at' => optional($topic->created_at)->toISOString()])->all(),
@@ -321,9 +327,35 @@ class DashboardStatisticsService
     {
         return match ($status) {
             'request_changes', 'request-change', 'changes-requested' => 'changes_requested',
+            'published' => 'in_review',
             'open' => 'draft',
             'done' => 'closed',
             default => $status,
         };
+    }
+
+    private function statusVariants(string $status): array
+    {
+        $normalized = $this->status($status);
+
+        return $normalized === 'in_review' ? ['in_review', 'published'] : [$normalized];
+    }
+
+    private function myStatistics(?User $user): array
+    {
+        if (! $user) {
+            return ['topics' => 0, 'forums' => 0, 'periods' => 0];
+        }
+
+        return [
+            'topics' => Topic::where('created_by_user_id', $user->id)->count(),
+            'forums' => ForumParticipant::active()->where('user_id', $user->id)->count(),
+            'periods' => ForumPeriodMember::where('user_id', $user->id)->count(),
+        ];
+    }
+
+    private function role(?User $user): ?string
+    {
+        return $user?->roles()->pluck('name')->first();
     }
 }

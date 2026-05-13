@@ -19,9 +19,14 @@ class TopicWorkflowService
         $topic = Topic::findOrFail($topicId);
         $from = $topic->status;
         $reason = $request->input('reason') ?: $request->input('comment') ?: $request->input('freeze_reason');
-        $to = $status === 'unfreeze' ? ($topic->status === 'frozen' ? 'draft' : $topic->status) : $this->topics->status($status);
-        $topic->status = $to;
-        if ($to === 'frozen') {
+        $to = $status === 'unfreeze' ? $topic->status : $this->topics->status($status);
+        $workflowTo = $status === 'frozen' ? 'frozen' : $to;
+
+        if ($status !== 'frozen' && $status !== 'unfreeze') {
+            $topic->status = $to;
+        }
+
+        if ($status === 'frozen') {
             $topic->is_frozen = true;
             $topic->frozen_by_user_id = $request->user()?->id;
             $topic->frozen_until = $request->input('until') ?: $request->input('frozen_until');
@@ -30,9 +35,9 @@ class TopicWorkflowService
             $topic->frozen_until = null;
         }
         $topic->save();
-        $workflow = WorkflowState::create(['topic_id' => $topic->id, 'from_status' => $from, 'to_status' => $to, 'reason' => $reason, 'changed_by_user_id' => $request->user()?->id, 'changed_at' => now()]);
+        $workflow = WorkflowState::create(['topic_id' => $topic->id, 'from_status' => $from, 'to_status' => $workflowTo, 'reason' => $reason, 'changed_by_user_id' => $request->user()?->id, 'changed_at' => now()]);
         $this->versions->snapshot($topic->fresh(), $reason, $status, $request->user()?->id);
-        $this->audit->record($request->user(), 'topic', $topic->id, $status.'_topic', ['from' => $from, 'to' => $to], $request);
+        $this->audit->record($request->user(), 'topic', $topic->id, $status.'_topic', ['from' => $from, 'to' => $workflowTo], $request);
         $topicPayload = $this->topics->payload($topic->fresh(), $request, true);
         $workflowPayload = (new WorkflowStateResource($workflow->load('changedBy')))->resolve();
         return ApiResponse::success(['topic' => $topicPayload, 'workflow' => $workflowPayload], 'Topic status updated successfully', 200, ['topic' => $topicPayload, 'workflow' => $workflowPayload]);

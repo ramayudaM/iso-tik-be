@@ -15,8 +15,14 @@ class TopicApiTest extends ContentTestCase
             'input_items' => [['type' => 'finding', 'label' => 'Temuan', 'value' => 'Contoh temuan']],
         ], $this->auth($token))->assertOk()->assertJsonStructure(['data' => ['topic', 'input_items', 'workflow', 'participants'], 'topic'])->json('topic');
 
-        $this->getJson('/api/v1/topics?per_page=10', $this->auth($token))->assertOk()->assertJsonStructure(['data' => ['topics', 'items'], 'topics', 'items', 'meta', 'pagination']);
+        $this->getJson('/api/v1/topics?per_page=10', $this->auth($token))
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['topics', 'items'], 'topics', 'items', 'meta', 'pagination'])
+            ->assertJsonStructure(['topics' => [['status', 'workflow_status', 'legacy_status', 'status_alias']]]);
         $this->getJson('/api/v1/forums/'.$forum['id'].'/topics?per_page=10', $this->auth($token))->assertOk()->assertJsonFragment(['id' => $created['id']]);
-        $this->getJson('/api/v1/topics/'.$created['id'], $this->auth($token))->assertOk()->assertJsonStructure(['data' => ['topic', 'input_items', 'workflow', 'participants', 'versions'], 'topic', 'input_items', 'workflow', 'participants']);
+        $this->getJson('/api/v1/topics/'.$created['id'], $this->auth($token))
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['topic', 'input_items', 'workflow', 'participants', 'versions'], 'topic', 'input_items', 'workflow', 'participants'])
+            ->assertJsonStructure(['topic' => ['status', 'workflow_status', 'legacy_status', 'status_alias', 'is_frozen', 'freeze_status', 'can_publish', 'can_approve', 'can_request_changes', 'can_close', 'can_reopen', 'can_freeze', 'can_unfreeze']]);
     }
 }

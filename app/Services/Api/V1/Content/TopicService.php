@@ -23,7 +23,7 @@ class TopicService
         $query = Topic::query()->with(['forum.period', 'forum.participants', 'creator', 'documentMaster', 'workflowStates'])->withCount(['inputItems', 'versions'])
             ->when($forumId ?: $request->input('forum_id'), fn ($q, $id) => $q->where('forum_id', $id))
             ->when($request->input('period_id'), fn ($q, $id) => $q->whereHas('forum', fn ($f) => $f->where('forum_period_id', $id)))
-            ->when($request->input('status') ?: $request->input('workflow_status'), fn ($q, $status) => $q->where('status', $this->status($status)))
+            ->when($request->input('status') ?: $request->input('workflow_status'), fn ($q, $status) => $q->whereIn('status', $this->statusVariants($status)))
             ->when($request->boolean('created_by_me') || $request->boolean('mine'), fn ($q) => $q->where('created_by_user_id', $request->user()->id))
             ->when($request->input('created_by'), fn ($q, $id) => $q->where('created_by_user_id', $id))
             ->when($request->boolean('assigned') || $request->boolean('assigned_to_me'), fn ($q) => $q->whereHas('forum.participants', fn ($p) => $p->where('user_id', $request->user()->id)->whereNull('removed_at')))
@@ -79,10 +79,18 @@ class TopicService
     {
         return match ($status) {
             'request_changes', 'request-change', 'changes-requested' => 'changes_requested',
+            'published' => 'in_review',
             'open' => 'draft',
             'done' => 'closed',
             default => $status,
         };
+    }
+
+    public function statusVariants(string $status): array
+    {
+        $normalized = $this->status($status);
+
+        return $normalized === 'in_review' ? ['in_review', 'published'] : [$normalized];
     }
 
     private function itemsFromTopicPayload(array $payload): array
