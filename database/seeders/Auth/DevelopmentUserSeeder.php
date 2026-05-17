@@ -25,7 +25,7 @@ class DevelopmentUserSeeder extends Seeder
         $users = [
             [
                 'name' => 'ISO TIK Member',
-                'email' => 'member@iso-tik.test',
+                'email' => '2315061018@students.unila.ac.id',
                 'username' => 'member',
                 'employee_id' => 'MEM-001',
                 'position' => 'Member Audit',
@@ -47,17 +47,24 @@ class DevelopmentUserSeeder extends Seeder
         ];
 
         foreach ($users as $data) {
-            $user = User::updateOrCreate(
-                ['email' => $data['email']],
-                [
-                    'name' => $data['name'],
-                    'username' => $data['username'],
-                    'password_hash' => Hash::make($password),
-                    'status' => 'active',
-                    'failed_login_attempts' => 0,
-                    'deleted_at' => null,
-                ],
-            );
+            $user = User::withTrashed()
+                ->where('email', $data['email'])
+                ->orWhere('username', $data['username'])
+                ->first();
+
+            if (! $user) {
+                $user = new User();
+            }
+
+            $user->forceFill([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'username' => $data['username'],
+                'password_hash' => Hash::make($password),
+                'status' => 'active',
+                'failed_login_attempts' => 0,
+                'deleted_at' => null,
+            ])->save();
 
             UserProfile::updateOrCreate(
                 ['user_id' => $user->id],

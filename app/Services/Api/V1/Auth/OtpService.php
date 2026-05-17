@@ -7,6 +7,9 @@ use App\Models\System\Setting;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class OtpService
 {
@@ -56,12 +59,15 @@ class OtpService
             'expires_at' => $expiresAt,
         ]);
 
+        $mailSent = $this->sendLoginOtp($sentTo, $plainOtp, $expiresAt);
+
         return [
             'plain_otp' => $plainOtp,
             'sent_to' => $this->maskEmail($sentTo),
             'expires_at' => $expiresAt,
             'expires_in' => self::EXPIRES_IN_SECONDS,
             'max_attempts' => self::MAX_ATTEMPTS,
+            'mail_sent' => $mailSent,
         ];
     }
 
@@ -147,6 +153,34 @@ class OtpService
         }
 
         return preg_replace('/(^.).+(@.+$)/', '$1***$2', $email);
+    }
+
+    private function sendLoginOtp(?string $sentTo, string $plainOtp, mixed $expiresAt): bool
+    {
+        if (! $sentTo) {
+            Log::warning('Login OTP was issued without a destination email.');
+
+            return false;
+        }
+
+        try {
+            Mail::raw(
+                "Kode OTP login ISO TIK Anda adalah {$plainOtp}.\n\nKode ini berlaku selama 5 menit. Abaikan email ini jika Anda tidak mencoba login.",
+                function ($message) use ($sentTo): void {
+                    $message->to($sentTo)->subject('Kode OTP Login ISO TIK');
+                }
+            );
+
+            return true;
+        } catch (Throwable $exception) {
+            Log::error('Failed to send login OTP email.', [
+                'sent_to' => $sentTo,
+                'expires_at' => $expiresAt,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     private function toBool(mixed $value, bool $default): bool

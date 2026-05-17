@@ -37,11 +37,27 @@ class AdminSystemApiTest extends TestCase
         $this->assertTrue($this->getJson('/api/v1/admin/system/settings', $this->auth())->json('settings')['security.login_otp.enabled']);
 
         $this->putJson('/api/v1/admin/system/settings', [
-            'security.login_otp.enabled' => false,
+            'settings' => [
+                [
+                    'key' => 'security.login_otp.enabled',
+                    'value' => false,
+                    'value_type' => 'boolean',
+                    'category' => 'security',
+                    'is_public' => false,
+                    'description' => 'Global OTP requirement for login flow',
+                ],
+            ],
         ], $this->auth())
             ->assertOk();
 
         $this->assertFalse($this->getJson('/api/v1/admin/system/settings', $this->auth())->json('settings')['security.login_otp.enabled']);
+
+        $this->putJson('/api/v1/admin/system/settings', [
+            'security.login_otp.enabled' => true,
+        ], $this->auth())
+            ->assertOk();
+
+        $this->assertTrue($this->getJson('/api/v1/admin/system/settings', $this->auth())->json('settings')['security.login_otp.enabled']);
     }
 
     private function auth(): array
