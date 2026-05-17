@@ -433,7 +433,7 @@ Alias for login history.
 
 #### GET `/api/v1/profile/signature`
 
-Return current user's signature metadata or 404 if absent.
+Return current user's signature metadata or `signature: null` if absent.
 
 #### POST `/api/v1/profile/signature`
 

@@ -33,8 +33,9 @@ class ProfileSignatureApiTest extends TestCase
         UserSignature::where('user_id', $userId)->delete();
 
         $this->getJson('/api/v1/profile/signature', $headers)
-            ->assertNotFound()
-            ->assertJsonPath('message', 'Signature not found');
+            ->assertOk()
+            ->assertJsonPath('message', 'Signature not found')
+            ->assertJsonPath('signature', null);
 
         $this->post('/api/v1/profile/signature', [
             'file' => $this->fakePng('signature.png'),

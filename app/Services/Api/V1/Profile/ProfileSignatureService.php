@@ -23,7 +23,12 @@ class ProfileSignatureService
         $signature = $this->activeSignature($user->id);
 
         if (! $signature) {
-            return ApiResponse::notFound('Signature not found');
+            return ApiResponse::success(
+                ['signature' => null],
+                'Signature not found',
+                200,
+                ['signature' => null]
+            );
         }
 
         return $this->signatureResponse($signature, 'Signature retrieved successfully');
