@@ -59,6 +59,18 @@ class AdminTopicDocumentMasterApiTest extends TestCase
             ->assertJsonPath('success', true);
     }
 
+    public function test_authenticated_member_can_read_topic_document_masters(): void
+    {
+        $memberToken = $this->roleToken('member', 'member.master.api@iso-tik.test', 'member_master_api');
+
+        $this->getJson('/api/v1/admin/topic-document-masters?per_page=10', [
+            'Authorization' => 'Bearer '.$memberToken,
+            'Accept' => 'application/json',
+        ])
+            ->assertOk()
+            ->assertJsonStructure(['data', 'topic_document_masters', 'masters', 'items', 'meta', 'pagination']);
+    }
+
     private function auth(): array
     {
         return ['Authorization' => 'Bearer '.$this->token, 'Accept' => 'application/json'];
@@ -66,13 +78,38 @@ class AdminTopicDocumentMasterApiTest extends TestCase
 
     private function adminToken(): string
     {
-        $role = Role::updateOrCreate(['name' => 'admin'], ['guard_name' => 'web', 'display_name' => 'Administrator', 'is_system' => true, 'deleted_at' => null]);
-        $admin = User::updateOrCreate(
-            ['email' => 'admin.master.api@iso-tik.test'],
-            ['name' => 'Admin Master API', 'username' => 'admin_master_api', 'password_hash' => Hash::make('password'), 'status' => 'active', 'deleted_at' => null]
+        return $this->roleToken('admin', 'admin.master.api@iso-tik.test', 'admin_master_api');
+    }
+
+    private function roleToken(string $roleName, string $email, string $username): string
+    {
+        $role = Role::updateOrCreate(
+            ['name' => $roleName],
+            [
+                'guard_name' => 'web',
+                'display_name' => ucwords(str_replace('_', ' ', $roleName)),
+                'is_system' => true,
+                'deleted_at' => null,
+            ]
         );
-        UserRole::updateOrCreate(['user_id' => $admin->id, 'role_id' => $role->id], ['assigned_by' => $admin->id, 'assigned_at' => now(), 'revoked_at' => null, 'deleted_at' => null]);
-        $response = $this->postJson('/api/v1/auth/login', ['login' => $admin->email, 'password' => 'password']);
+
+        $user = User::updateOrCreate(
+            ['email' => $email],
+            [
+                'name' => ucwords(str_replace('_', ' ', $username)),
+                'username' => $username,
+                'password_hash' => Hash::make('password'),
+                'status' => 'active',
+                'deleted_at' => null,
+            ]
+        );
+
+        UserRole::updateOrCreate(
+            ['user_id' => $user->id, 'role_id' => $role->id],
+            ['assigned_by' => $user->id, 'assigned_at' => now(), 'revoked_at' => null, 'deleted_at' => null]
+        );
+
+        $response = $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => 'password']);
         $response->assertOk();
 
         return $response->json('access_token');

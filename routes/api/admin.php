@@ -2,6 +2,7 @@
 use App\Http\Controllers\Api\V1\Admin\{AdminClauseController,AdminRoleController,AdminSystemController,AdminTopicDocumentMasterController,AdminUserController};
 use Illuminate\Support\Facades\Route;
 Route::middleware(['api.token'])->group(function () {
+ Route::get('/admin/topic-document-masters', [AdminTopicDocumentMasterController::class,'index']);
  Route::prefix('admin')->middleware('role:admin,product_owner')->group(function () {
   Route::get('/users', [AdminUserController::class,'index']);
   Route::get('/users/statistics', [AdminUserController::class,'statistics']);
@@ -25,7 +26,6 @@ Route::middleware(['api.token'])->group(function () {
   Route::post('/system/clauses', [AdminClauseController::class,'store'])->middleware('role:admin');
   Route::put('/system/clauses/{clauseId}', [AdminClauseController::class,'update'])->middleware('role:admin');
   Route::delete('/system/clauses/{clauseId}', [AdminClauseController::class,'destroy'])->middleware('role:admin');
-  Route::get('/topic-document-masters', [AdminTopicDocumentMasterController::class,'index']);
   Route::post('/topic-document-masters', [AdminTopicDocumentMasterController::class,'store'])->middleware('role:admin');
   Route::put('/topic-document-masters/{id}', [AdminTopicDocumentMasterController::class,'update'])->middleware('role:admin');
   Route::delete('/topic-document-masters/{id}', [AdminTopicDocumentMasterController::class,'destroy'])->middleware('role:admin');
