@@ -19,30 +19,16 @@ class AdminUserSeeder extends Seeder
     public function run(): void
     {
         $password = $this->demoPassword();
+        $adminRole = $this->adminRole();
+        $assignedBy = null;
 
-        $admin = $this->seedUser([
-            'name' => 'ISO TIK Admin',
-            'email' => 'admin@iso-tik.test',
-            'username' => 'admin',
-            'role' => 'admin',
-            'employee_id' => 'ADM-001',
-            'position' => 'Administrator Sistem',
-            'password' => $password,
-        ]);
-
-        $this->seedUser([
-            'name' => 'ISO TIK Product Owner',
-            'email' => 'product.owner@iso-tik.test',
-            'username' => 'product_owner',
-            'role' => 'product_owner',
-            'employee_id' => 'PO-001',
-            'position' => 'Product Owner',
-            'assigned_by' => $admin->id,
-            'password' => $password,
-        ]);
+        foreach ($this->adminUsers($password) as $data) {
+            $admin = $this->seedUser($data, $adminRole, $assignedBy);
+            $assignedBy ??= $admin->id;
+        }
     }
 
-    private function seedUser(array $data): User
+    private function seedUser(array $data, Role $role, ?string $assignedBy): User
     {
         $user = User::updateOrCreate(
             ['email' => $data['email']],
@@ -92,12 +78,10 @@ class AdminUserSeeder extends Seeder
             ],
         );
 
-        $role = Role::where('name', $data['role'])->firstOrFail();
-
         UserRole::updateOrCreate(
             ['user_id' => $user->id, 'role_id' => $role->id],
             [
-                'assigned_by' => $data['assigned_by'] ?? $user->id,
+                'assigned_by' => $assignedBy ?? $user->id,
                 'assigned_at' => now(),
                 'revoked_at' => null,
                 'deleted_at' => null,
@@ -105,6 +89,50 @@ class AdminUserSeeder extends Seeder
         );
 
         return $user;
+    }
+
+    private function adminRole(): Role
+    {
+        return Role::updateOrCreate(
+            ['name' => 'admin'],
+            [
+                'guard_name' => 'web',
+                'display_name' => 'Administrator',
+                'description' => 'Role administrator untuk akses penuh modul administrasi.',
+                'is_system' => true,
+                'deleted_at' => null,
+            ],
+        );
+    }
+
+    private function adminUsers(string $password): array
+    {
+        return [
+            [
+                'name' => 'ISO TIK Admin 1',
+                'email' => 'admin@example.com',
+                'username' => 'admin',
+                'employee_id' => 'ADM-001',
+                'position' => 'Administrator Sistem',
+                'password' => $password,
+            ],
+            [
+                'name' => 'ISO TIK Admin 2',
+                'email' => 'admin2@example.com',
+                'username' => 'admin2',
+                'employee_id' => 'ADM-002',
+                'position' => 'Administrator Sistem',
+                'password' => $password,
+            ],
+            [
+                'name' => 'ISO TIK Admin 3',
+                'email' => 'admin3@example.com',
+                'username' => 'admin3',
+                'employee_id' => 'ADM-003',
+                'position' => 'Administrator Sistem',
+                'password' => $password,
+            ],
+        ];
     }
 
     private function demoPassword(): string

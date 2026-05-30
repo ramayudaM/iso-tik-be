@@ -164,10 +164,16 @@ class OtpService
         }
 
         try {
-            Mail::raw(
-                "Kode OTP login ISO TIK Anda adalah {$plainOtp}.\n\nKode ini berlaku selama 5 menit. Abaikan email ini jika Anda tidak mencoba login.",
-                function ($message) use ($sentTo): void {
-                    $message->to($sentTo)->subject('Kode OTP Login ISO TIK');
+            Mail::html(
+                $this->loginOtpHtml($plainOtp),
+                function ($message) use ($sentTo, $plainOtp): void {
+                    $message
+                        ->to($sentTo)
+                        ->subject('Kode OTP Login Audit Internal UPA TIK')
+                        ->text(
+                            "Kode OTP login Audit Internal UPA TIK Anda adalah {$plainOtp}.\n\n".
+                            "Kode ini berlaku selama 5 menit. Abaikan email ini jika Anda tidak mencoba login."
+                        );
                 }
             );
 
@@ -178,9 +184,57 @@ class OtpService
                 'expires_at' => $expiresAt,
                 'error' => $exception->getMessage(),
             ]);
-
-            return false;
         }
+
+        return false;
+    }
+
+    private function loginOtpHtml(string $plainOtp): string
+    {
+        $otp = e($plainOtp);
+
+        return <<<HTML
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kode OTP Login Audit Internal UPA TIK</title>
+</head>
+<body style="margin:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fb;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="background:#0f766e;padding:22px 28px;color:#ffffff;">
+              <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.9;">Audit Internal UPA TIK</div>
+              <div style="font-size:22px;font-weight:700;margin-top:6px;">Verifikasi Login</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155;">Gunakan kode OTP berikut untuk melanjutkan proses login ke sistem Audit Internal UPA TIK.</p>
+              <div style="margin:22px 0;padding:18px 20px;background:#ecfeff;border:1px solid #99f6e4;border-radius:10px;text-align:center;">
+                <div style="font-size:12px;color:#0f766e;text-transform:uppercase;letter-spacing:.12em;font-weight:700;">Kode OTP</div>
+                <div style="font-size:36px;line-height:1.2;letter-spacing:.18em;font-weight:800;color:#0f172a;margin-top:8px;">{$otp}</div>
+              </div>
+              <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#475569;">Kode ini berlaku selama <strong>5 menit</strong>.</p>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">Abaikan email ini jika Anda tidak mencoba login. Jangan bagikan kode ini kepada siapa pun.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
+              Email otomatis dari sistem Audit Internal UPA TIK.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+HTML;
     }
 
     private function toBool(mixed $value, bool $default): bool

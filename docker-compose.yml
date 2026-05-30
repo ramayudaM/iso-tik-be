@@ -1,5 +1,8 @@
 services:
   app:
+    build:
+      context: .
+      dockerfile: Containerfile
     image: localhost/iso-tik-be-app:local
     container_name: iso-tik-be-app
     working_dir: /var/www/html
@@ -13,7 +16,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -lc "composer install && php artisan serve --host=0.0.0.0 --port=8080"
+    command: sh -lc "composer install && php artisan migrate --seed --force && php artisan serve --host=0.0.0.0 --port=8080"
 
   postgres:
     image: docker.io/library/postgres:15-alpine
@@ -24,7 +27,7 @@ services:
       POSTGRES_USER: iso_tik_be_user
       POSTGRES_PASSWORD: iso_tik_be_password
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - iso-tik-be-postgres-data:/var/lib/postgresql/data:Z
     healthcheck:
