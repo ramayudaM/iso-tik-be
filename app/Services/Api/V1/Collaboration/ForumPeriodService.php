@@ -23,7 +23,7 @@ class ForumPeriodService
     {
         $search = $request->input('search') ?: $request->input('q') ?: $request->input('keyword');
         $query = ForumPeriod::query()
-            ->with('creator')
+            ->with(['creator', 'members', 'joinRequests'])
             ->withCount(['members', 'forums', 'joinRequests'])
             ->when($request->boolean('include_archived'), fn ($q) => $q->withTrashed())
             ->when($request->input('period_type'), fn ($q, $v) => $q->where('period_type', $v))
@@ -69,7 +69,12 @@ class ForumPeriodService
 
     public function show(string $periodId, Request $request): JsonResponse
     {
-        return $this->periodResponse(ForumPeriod::withTrashed()->findOrFail($periodId), 'Period retrieved successfully', $request);
+        $period = ForumPeriod::withTrashed()->findOrFail($periodId);
+        if (! $this->canAccessPeriod($period, $request)) {
+            return ApiResponse::forbidden('You are not a member of this period');
+        }
+
+        return $this->periodResponse($period, 'Period retrieved successfully', $request);
     }
 
     public function update(string $periodId, array $payload, Request $request): JsonResponse
@@ -98,27 +103,35 @@ class ForumPeriodService
             ->where('is_join_code_active', true)
             ->firstOrFail();
 
-        $member = ForumPeriodMember::withTrashed()->where('forum_period_id', $period->id)->where('user_id', $request->user()->id)->first();
+        $member = ForumPeriodMember::where('forum_period_id', $period->id)
+            ->where('user_id', $request->user()->id)
+            ->whereNull('deleted_at')
+            ->first();
+
         if ($member) {
-            $member->restore();
-            $member->forceFill(['role' => $member->role ?: 'member', 'added_at' => $member->added_at ?: now()])->save();
-        } else {
-            $member = $this->ensureMember($period, $request->user(), 'member', $request->user());
+            $periodPayload = (new ForumPeriodResource($period->fresh(['creator', 'members', 'joinRequests'])->loadCount(['members', 'forums', 'joinRequests'])))->resolve($request);
+
+            return ApiResponse::success(
+                ['period' => $periodPayload, 'join_request' => null, 'member' => $member, 'is_member' => true],
+                'You are already a member of this period',
+                200,
+                ['period' => $periodPayload, 'join_request' => null, 'member' => $member, 'is_member' => true]
+            );
         }
 
         $joinRequest = ForumPeriodJoinRequest::updateOrCreate(
             ['forum_period_id' => $period->id, 'requester_user_id' => $request->user()->id],
-            ['status' => 'approved', 'reviewed_by_user_id' => $request->user()->id, 'reviewed_at' => now()]
+            ['status' => 'pending', 'reviewed_by_user_id' => null, 'reviewed_at' => null, 'rejection_reason' => null]
         );
-        $this->audit->record($request->user(), 'forum_period', $period->id, 'join_period', [], $request);
+        $this->audit->record($request->user(), 'forum_period', $period->id, 'request_join_period', [], $request);
 
-        $periodPayload = (new ForumPeriodResource($period->fresh(['creator'])->loadCount(['members', 'forums', 'joinRequests'])))->resolve();
+        $periodPayload = (new ForumPeriodResource($period->fresh(['creator', 'members', 'joinRequests'])->loadCount(['members', 'forums', 'joinRequests'])))->resolve($request);
 
         return ApiResponse::success(
-            ['period' => $periodPayload, 'join_request' => $joinRequest, 'member' => $member],
+            ['period' => $periodPayload, 'join_request' => $joinRequest, 'member' => null, 'is_member' => false],
             'Join request submitted successfully',
             200,
-            ['period' => $periodPayload, 'join_request' => $joinRequest, 'member' => $member]
+            ['period' => $periodPayload, 'join_request' => $joinRequest, 'member' => null, 'is_member' => false]
         );
     }
 
@@ -132,9 +145,21 @@ class ForumPeriodService
         );
     }
 
+    private function canAccessPeriod(ForumPeriod $period, Request $request): bool
+    {
+        $user = $request->user();
+        if (! $user) return false;
+        if ($user->hasRole('product_owner')) return true;
+
+        return $period->members()
+            ->where('user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->exists();
+    }
+
     private function periodResponse(ForumPeriod $period, string $message, Request $request): JsonResponse
     {
-        $period->load(['creator', 'members', 'joinRequests'])->loadCount(['members', 'forums', 'joinRequests']);
+        $period->load(['creator', 'members.user', 'joinRequests'])->loadCount(['members', 'forums', 'joinRequests']);
         $payload = (new ForumPeriodDetailResource($period))->resolve($request);
 
         return ApiResponse::success(['period' => $payload], $message, 200, ['period' => $payload]);
